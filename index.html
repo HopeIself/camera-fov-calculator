@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>RGB-D 相机视场角计算器</title>
+<style>
+  :root{
+    --bg:#eef1f4; --surface:#ffffff; --surface2:#f4f6f8; --line:#d7dee4;
+    --ink:#16202a; --muted:#5c6b78; --accent:#0b7ea4; --accent-ink:#ffffff;
+    --accent-soft:#e2f2f7; --warn:#b45309; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d141a; --surface:#151e27; --surface2:#1a2530; --line:#2a3947;
+      --ink:#e6edf2; --muted:#93a5b3; --accent:#2fb3d8; --accent-ink:#06222c;
+      --accent-soft:#12303c; --warn:#f0a44a;
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.5;
+    padding:16px 14px calc(20px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));}
+  button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:44px}
+  .wrap{max-width:880px;margin:0 auto}
+  header{margin:4px 0 14px}
+  h1{font-size:22px;margin:0 0 4px;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:13.5px;margin:0}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:13px;margin:0 0 10px;color:var(--muted);font-weight:600;letter-spacing:.06em}
+  /* presets */
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:999px;
+    padding:8px 13px;font-size:13.5px;cursor:pointer;font-family:var(--sans);min-height:40px}
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+  .chip small{display:block;font-size:11px;opacity:.75;font-weight:400}
+  /* inputs */
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+  @media(min-width:640px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  label.field{display:block;min-width:0}
+  label.field span{display:block;font-size:12.5px;color:var(--muted);margin-bottom:5px}
+  .inwrap{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--surface2);overflow:hidden}
+  .inwrap input{flex:1 1 0;width:100%;min-width:0;border:0;background:transparent;color:var(--ink);font-family:var(--mono);
+    font-size:17px;padding:9px 10px;outline:none}
+  .inwrap em{font-style:normal;font-size:12.5px;color:var(--muted);padding:0 10px 0 2px;white-space:nowrap}
+  .inwrap:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+  .dist-row{display:flex;align-items:center;gap:12px;margin-top:12px}
+  .dist-row input[type=range]{flex:1;accent-color:var(--accent);height:36px}
+  .dist-val{font-family:var(--mono);font-size:17px;min-width:86px;text-align:right}
+  .dist-val small{color:var(--muted);font-size:12px}
+  .hint{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+  /* results */
+  .results{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+  @media(min-width:640px){.results{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .stat{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
+  .stat .k{font-size:12px;color:var(--muted);margin-bottom:3px}
+  .stat .v{font-family:var(--mono);font-size:20px;font-weight:600;line-height:1.25}
+  .stat .v small{font-size:12.5px;color:var(--muted);font-weight:400}
+  .stat.hero{background:var(--accent-soft);border-color:var(--accent)}
+  /* svg */
+  .viz{display:grid;gap:12px}
+  @media(min-width:640px){.viz{grid-template-columns:1fr 1fr}}
+  figure{margin:0;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px}
+  figcaption{font-size:12.5px;color:var(--muted);text-align:center;margin-top:6px}
+  svg{display:block;width:100%;height:auto}
+  /* table */
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{padding:8px 4px;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+  @media(max-width:480px){th,td{padding:7px 2px} td{font-size:12px} th{font-size:11.5px}}
+  th{color:var(--muted);font-weight:600;font-size:12.5px}
+  th:first-child,td:first-child{text-align:left}
+  td{font-family:var(--mono);font-size:13px}
+  td:first-child{font-family:var(--sans)}
+  tr.cur td{background:var(--accent-soft);font-weight:600}
+  .formula{font-family:var(--mono);font-size:12.5px;color:var(--muted);background:var(--surface2);
+    border:1px solid var(--line);border-radius:10px;padding:10px 12px;line-height:1.9}
+  .err{color:var(--warn);font-size:13px;margin:8px 0 0;display:none}
+  footer{color:var(--muted);font-size:12px;text-align:center;margin-top:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>RGB-D 相机视场角计算器</h1>
+    <p class="sub">输入深度相机的水平 / 垂直视场角，算出对角视场、在指定距离处的覆盖范围和单像素 footprint。选预设或直接改数字，全部即时计算。</p>
+  </header>
+
+  <section class="card" aria-label="常用相机预设">
+    <h2>常用深度相机预设（深度流 FOV）</h2>
+    <div class="chips" id="chips">
+      <button class="chip" data-h="87" data-v="58" data-w="1280" data-hres="720">RealSense D435 / D435i<small>深度 87° × 58°</small></button>
+      <button class="chip" data-h="87" data-v="58" data-w="1280" data-hres="720">RealSense D455<small>深度 87° × 58°</small></button>
+      <button class="chip" data-h="75" data-v="65" data-w="640" data-hres="576">Azure Kinect NFOV<small>深度 75° × 65°</small></button>
+      <button class="chip" data-h="120" data-v="120" data-w="512" data-hres="512">Azure Kinect WFOV<small>深度 120° × 120°</small></button>
+      <button class="chip" data-h="91" data-v="66" data-w="1280" data-hres="800">Orbbec Gemini 2<small>深度 91° × 66°</small></button>
+      <button class="chip" data-h="86" data-v="55" data-w="1280" data-hres="720">Orbbec Astra 2<small>深度 86° × 55°</small></button>
+      <button class="chip" data-h="69" data-v="42" data-w="1920" data-hres="1080" id="customChip" aria-pressed="true">自定义<small>手动输入</small></button>
+    </div>
+    <p class="hint">预设为厂商公布的深度流标称 FOV，实际以你手头设备的出厂标定为准；彩色流 FOV 与深度流通常不同，对齐后以深度流为准。</p>
+  </section>
+
+  <section class="card" aria-label="参数输入">
+    <h2>参数</h2>
+    <div class="grid">
+      <label class="field"><span>水平视场角 HFOV</span>
+        <div class="inwrap"><input id="hfov" type="number" inputmode="decimal" min="1" max="179" step="0.1" value="69"><em>°</em></div></label>
+      <label class="field"><span>垂直视场角 VFOV</span>
+        <div class="inwrap"><input id="vfov" type="number" inputmode="decimal" min="1" max="179" step="0.1" value="42"><em>°</em></div></label>
+      <label class="field"><span>分辨率宽（深度图）</span>
+        <div class="inwrap"><input id="resw" type="number" inputmode="numeric" min="1" step="1" value="1920"><em>px</em></div></label>
+      <label class="field"><span>分辨率高（深度图）</span>
+        <div class="inwrap"><input id="resh" type="number" inputmode="numeric" min="1" step="1" value="1080"><em>px</em></div></label>
+    </div>
+    <div class="dist-row">
+      <label for="dist" style="font-size:12.5px;color:var(--muted);white-space:nowrap">目标距离</label>
+      <input id="dist" type="range" min="0.2" max="10" step="0.1" value="2" aria-label="目标距离（米）">
+      <div class="dist-val"><span id="distVal">2.0</span> <small>m</small></div>
+    </div>
+    <p class="err" id="err">视场角需在 1°–179° 之间，分辨率和距离需为正数。</p>
+  </section>
+
+  <section class="card" aria-label="计算结果">
+    <h2>结果（距离 <span id="resDist">2.0</span> m 处）</h2>
+    <div class="results">
+      <div class="stat hero"><div class="k">覆盖宽度</div><div class="v" id="covW">—</div></div>
+      <div class="stat hero"><div class="k">覆盖高度</div><div class="v" id="covH">—</div></div>
+      <div class="stat"><div class="k">对角视场角 DFOV</div><div class="v" id="dfov">—</div></div>
+      <div class="stat"><div class="k">对角覆盖</div><div class="v" id="covD">—</div></div>
+      <div class="stat"><div class="k">等效焦距 fx</div><div class="v" id="fx">—</div></div>
+      <div class="stat"><div class="k">等效焦距 fy</div><div class="v" id="fy">—</div></div>
+      <div class="stat"><div class="k">单像素 footprint（宽）</div><div class="v" id="gsdW">—</div></div>
+      <div class="stat"><div class="k">单像素 footprint（高）</div><div class="v" id="gsdH">—</div></div>
+    </div>
+    <p class="hint">footprint 指画面中心处一个像素在目标平面上对应的实际尺寸，画面边缘因透视会更大。fx / fy 是按针孔模型由 FOV 和分辨率反推的像素焦距，可与相机内参对照。</p>
+  </section>
+
+  <section class="card" aria-label="视场示意图">
+    <h2>视场示意（按当前参数绘制）</h2>
+    <div class="viz">
+      <figure>
+        <svg id="svgTop" viewBox="0 0 300 190" role="img" aria-label="俯视图：水平视场"></svg>
+        <figcaption>俯视图 · 水平视场 <span id="capH"></span></figcaption>
+      </figure>
+      <figure>
+        <svg id="svgSide" viewBox="0 0 300 190" role="img" aria-label="侧视图：垂直视场"></svg>
+        <figcaption>侧视图 · 垂直视场 <span id="capV"></span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="card" aria-label="不同距离覆盖范围">
+    <h2>常用距离覆盖速查</h2>
+    <table>
+      <thead><tr><th>距离</th><th>覆盖宽</th><th>覆盖高</th><th>面积</th><th>mm / px（宽）</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </section>
+
+  <section class="card" aria-label="公式">
+    <h2>公式</h2>
+    <div class="formula">覆盖宽 W = 2 · d · tan(HFOV / 2)　·　覆盖高 H = 2 · d · tan(VFOV / 2)　·　fx = (宽px / 2) / tan(HFOV / 2)</div>
+  </section>
+
+  <footer>针孔模型近似，未计镜头畸变；广角相机边缘的实际覆盖会与计算值有偏差。</footer>
+</div>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var hfovEl=$('hfov'), vfovEl=$('vfov'), reswEl=$('resw'), reshEl=$('resh'),
+      distEl=$('dist'), distVal=$('distVal'), errEl=$('err');
+  var chips = document.querySelectorAll('#chips .chip');
+  var customChip = $('customChip');
+
+  function num(el){ var v = parseFloat(el.value); return isFinite(v) ? v : NaN; }
+  function fmtLen(m){
+    if(m < 1) return (m*100).toFixed(1) + ' <small>cm</small>';
+    return m.toFixed(2) + ' <small>m</small>';
+  }
+  function fmtMm(mm){
+    if(mm < 1) return mm.toFixed(2) + ' <small>mm/px</small>';
+    if(mm < 10) return mm.toFixed(1) + ' <small>mm/px</small>';
+    return mm.toFixed(0) + ' <small>mm/px</small>';
+  }
+  function fmtLenTxt(m){ return m < 1 ? (m*100).toFixed(1)+' cm' : m.toFixed(2)+' m'; }
+
+  function drawFrustum(svg, fovDeg, dist, cov){
+    var NS='http://www.w3.org/2000/svg';
+    while(svg.firstChild) svg.removeChild(svg.firstChild);
+    var W=300,H=190, cx=34, cy=95;               // camera at left-center
+    var half = fovDeg*Math.PI/360;
+    var maxReach = 218;
+    var reach = maxReach;                        // plane x position
+    var halfH = Math.tan(half)*100;              // scaled: 100 units = dist visually fixed, width scales w/ tan
+    var scale = Math.min(1, 78/Math.max(halfH,1));
+    var hh = halfH*scale;
+    function el(name, attrs){
+      var e=document.createElementNS(NS,name);
+      for(var k in attrs) e.setAttribute(k, attrs[k]);
+      svg.appendChild(e); return e;
+    }
+    var cs = getComputedStyle(document.documentElement);
+    var accent = cs.getPropertyValue('--accent').trim() || '#0b7ea4';
+    var muted = cs.getPropertyValue('--muted').trim() || '#888';
+    var ink = cs.getPropertyValue('--ink').trim() || '#222';
+    // frustum fill
+    el('polygon',{points: cx+','+cy+' '+(cx+reach)+','+(cy-hh)+' '+(cx+reach)+','+(cy+hh),
+      fill:accent, opacity:'0.16'});
+    // rays
+    el('line',{x1:cx,y1:cy,x2:cx+reach,y2:cy-hh,stroke:accent,'stroke-width':'1.6'});
+    el('line',{x1:cx,y1:cy,x2:cx+reach,y2:cy+hh,stroke:accent,'stroke-width':'1.6'});
+    el('line',{x1:cx,y1:cy,x2:cx+reach,y2:cy,stroke:muted,'stroke-width':'1','stroke-dasharray':'4 3'});
+    // target plane
+    el('line',{x1:cx+reach,y1:cy-hh,x2:cx+reach,y2:cy+hh,stroke:ink,'stroke-width':'2.4'});
+    // camera body
+    el('rect',{x:cx-16,y:cy-10,width:16,height:20,rx:3,fill:ink});
+    el('circle',{cx:cx,cy:cy,r:2.6,fill:accent});
+    // labels
+    var t1=el('text',{x:cx+reach+4,y:cy+4,'font-size':'11',fill:ink,'font-family':'monospace'});
+    t1.textContent = fmtLenTxt(cov);
+    var t2=el('text',{x:cx+30,y:cy-10,'font-size':'11',fill:muted});
+    t2.textContent = 'd = ' + dist.toFixed(1) + ' m';
+    var t3=el('text',{x:cx+44,y:cy+hh*0.62+4,'font-size':'11',fill:accent});
+    t3.textContent = fovDeg.toFixed(1) + '°';
+  }
+
+  function update(){
+    var h=num(hfovEl), v=num(vfovEl), rw=num(reswEl), rh=num(reshEl), d=parseFloat(distEl.value);
+    distVal.textContent = d.toFixed(1);
+    var ok = h>0 && h<180 && v>0 && v<180 && rw>0 && rh>0;
+    errEl.style.display = ok ? 'none' : 'block';
+    if(!ok) return;
+    var th = Math.tan(h*Math.PI/360), tv = Math.tan(v*Math.PI/360);
+    var covW = 2*d*th, covH = 2*d*tv;
+    var covD = Math.sqrt(covW*covW + covH*covH);
+    var dfov = 2*Math.atan(Math.sqrt(th*th + tv*tv))*180/Math.PI;
+    var fx = (rw/2)/th, fy = (rh/2)/tv;
+    $('resDist').textContent = d.toFixed(1);
+    $('covW').innerHTML = fmtLen(covW);
+    $('covH').innerHTML = fmtLen(covH);
+    $('dfov').innerHTML = dfov.toFixed(1) + ' <small>°</small>';
+    $('covD').innerHTML = fmtLen(covD);
+    $('fx').innerHTML = fx.toFixed(0) + ' <small>px</small>';
+    $('fy').innerHTML = fy.toFixed(0) + ' <small>px</small>';
+    $('gsdW').innerHTML = fmtMm(covW*1000/rw);
+    $('gsdH').innerHTML = fmtMm(covH*1000/rh);
+    $('capH').textContent = h.toFixed(1) + '°，' + d.toFixed(1) + ' m 处宽 ' + fmtLenTxt(covW);
+    $('capV').textContent = v.toFixed(1) + '°，' + d.toFixed(1) + ' m 处高 ' + fmtLenTxt(covH);
+    drawFrustum($('svgTop'), h, d, covW);
+    drawFrustum($('svgSide'), v, d, covH);
+    // table
+    var dists=[0.5,1,1.5,2,3,4,5,8,10], rows='';
+    for(var i=0;i<dists.length;i++){
+      var dd=dists[i], w=2*dd*th, hh2=2*dd*tv;
+      var cur = Math.abs(dd-d) < 0.051 ? ' class="cur"' : '';
+      rows += '<tr'+cur+'><td>'+dd.toFixed(1)+' m</td><td>'+fmtLenTxt(w)+'</td><td>'+fmtLenTxt(hh2)+
+        '</td><td>'+(w*hh2).toFixed(2)+' m²</td><td>'+(w*1000/rw).toFixed(1)+'</td></tr>';
+    }
+    $('tbody').innerHTML = rows;
+  }
+
+  function markCustom(){
+    chips.forEach(function(c){ c.setAttribute('aria-pressed','false'); });
+    customChip.setAttribute('aria-pressed','true');
+  }
+  chips.forEach(function(c){
+    c.addEventListener('click', function(){
+      chips.forEach(function(x){ x.setAttribute('aria-pressed','false'); });
+      c.setAttribute('aria-pressed','true');
+      if(c.dataset.h){
+        hfovEl.value=c.dataset.h; vfovEl.value=c.dataset.v;
+        reswEl.value=c.dataset.w; reshEl.value=c.dataset.hres;
+      }
+      update();
+    });
+  });
+  [hfovEl, vfovEl, reswEl, reshEl].forEach(function(el){
+    el.addEventListener('input', function(){ markCustom(); update(); });
+  });
+  distEl.addEventListener('input', update);
+  if(window.matchMedia){
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', update);
+  }
+  update();
+})();
+</script>
+</body>
+</html>
